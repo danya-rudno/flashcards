@@ -1434,6 +1434,25 @@ function toggleTheme(forceLight = false) {
     updateSystemTheme();
 }
 
+// Перший звук на iPhone може тріщати, поки система вмикає аудіо.
+// Тому перед першим словом програємо коротку беззвучну фразу.
+let speechWarmedUp = false;
+function warmUpSpeech() {
+    if (speechWarmedUp || !('speechSynthesis' in window)) return;
+    speechWarmedUp = true;
+    const silent = new SpeechSynthesisUtterance('a');
+    silent.lang = 'en-US';
+    silent.volume = 0;
+    silent.rate = 2;
+    window.speechSynthesis.speak(silent);
+}
+// true = спрацьовує раніше за кнопку озвучення, тож слово стає в чергу після тиші.
+document.addEventListener('click', warmUpSpeech, true);
+// Після згортання застосунку звук може «заснути», тому готуємо його знову.
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) speechWarmedUp = false;
+});
+
 function speakText(text, event) {
     if(event) event.stopPropagation();
     const msg = new SpeechSynthesisUtterance(text);
