@@ -75,7 +75,8 @@
         * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
         body {
             margin: 0;
-            padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+            --header-height: 85px;
+            padding: calc(env(safe-area-inset-top) + var(--header-height)) 0 env(safe-area-inset-bottom);
             height: 100vh;
             height: 100dvh;
             display: flex;
@@ -86,8 +87,14 @@
             transition: background-color 0.3s ease;
         }
 
+        /* Шапка закріплена (fixed) і суцільного кольору аж до верхнього краю:
+           інакше нова iOS сама накладає розмиття під рядком стану. */
         header {
-            position: relative;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: calc(env(safe-area-inset-top) + var(--header-height));
             z-index: 10;
             flex: 0 0 auto;
             transform: none;
@@ -98,8 +105,8 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 15px 20px;
-            background: var(--bg-color);
+            padding: env(safe-area-inset-top) 20px 0;
+            background-color: var(--bg-color);
             opacity: 1;
             border-bottom: 1px solid var(--border);
             transition: border-color 0.3s ease;
@@ -1486,24 +1493,6 @@ document.getElementById('confirm-yes-btn').addEventListener('click', () => {
 });
 
 init();
-
-// iOS PWA startup repaint: opening/closing the sidebar currently fixes a
-// stale top-area compositing layer, so request one harmless root repaint on launch.
-function refreshInitialPwaRendering() {
-    const root = document.documentElement;
-    const previousTransform = root.style.transform;
-    root.style.transform = 'translateZ(0)';
-    void root.offsetHeight;
-
-    requestAnimationFrame(() => {
-        root.style.transform = previousTransform;
-        void root.offsetHeight;
-    });
-}
-
-requestAnimationFrame(() => {
-    requestAnimationFrame(refreshInitialPwaRendering);
-});
 </script>
 <script>
   if ("serviceWorker" in navigator) {
