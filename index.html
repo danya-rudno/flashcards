@@ -319,8 +319,8 @@
         .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 99; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
         .overlay.show { opacity: 1; pointer-events: all; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
         
-        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 200; display: flex; justify-content: center; align-items: center; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; backdrop-filter: blur(4px); }
-        .modal.show { opacity: 1; pointer-events: all; }
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 200; display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s ease, visibility 0.3s ease; }
+        .modal.show { opacity: 1; visibility: visible; pointer-events: all; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
         
         .modal-content { background: var(--modal-bg); border-radius: 16px; width: 90%; max-width: 500px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; transform: scale(0.95); opacity: 0; transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease; box-shadow: 0 15px 40px rgba(0,0,0,0.4); }
         .modal.show .modal-content { transform: scale(1); opacity: 1; }
@@ -655,6 +655,7 @@ function setActiveGroup(id) {
     activeGroupId = id;
     saveData();
     renderSidebar();
+    closeWordsView();
     setTab('all');
     toggleSidebar();
 }
@@ -751,12 +752,13 @@ function buildCardStack() {
 function initSwipe(card, wordData) {
     let startX = 0, currentX = 0, startY = 0, currentY = 0, isDragging = false;
     
-    const onStart = (x, y) => { isDragging = true; startX = x; startY = y; card.classList.add('swiping'); };
+    const flip = () => card.classList.contains('is-flipped') ? ' rotateY(180deg)' : '';
+    const onStart = (x, y) => { isDragging = true; currentX = 0; currentY = 0; startX = x; startY = y; card.classList.add('swiping'); };
     const onMove = (x, y) => {
         if (!isDragging || isAnimating) return;
         currentX = x - startX; currentY = y - startY;
         const rotate = currentX * 0.05;
-        card.style.transform = `translate(${currentX}px, ${currentY}px) rotate(${rotate}deg)`;
+        card.style.transform = `translate(${currentX}px, ${currentY}px) rotate(${rotate}deg)${flip()}`;
         
         if (currentX > 0) {
             card.style.boxShadow = `0 10px 30px rgba(0,0,0,0.3), 0 0 ${currentX/3}px rgba(34, 197, 94, ${Math.min(currentX/200, 0.8)})`;
@@ -772,6 +774,8 @@ function initSwipe(card, wordData) {
         else { card.style.transform = ''; card.style.boxShadow = '0 10px 30px rgba(0,0,0,0.3)'; }
     };
 
+    // Після перетягування не вважаємо відпускання миші натисканням (інакше картка перевертається)
+    card.addEventListener('click', e => { if (Math.abs(currentX) > 5 || Math.abs(currentY) > 5) e.stopImmediatePropagation(); }, true);
     card.addEventListener('touchstart', e => onStart(e.touches[0].clientX, e.touches[0].clientY), {passive: true});
     card.addEventListener('touchmove', e => onMove(e.touches[0].clientX, e.touches[0].clientY), {passive: true});
     card.addEventListener('touchend', onEnd);
@@ -798,7 +802,8 @@ function processSwipe(wordId, newStatus, endX = 0, endY = 0) {
     if(cardEl) {
         const throwX = endX > 0 || (endX === 0 && newStatus === 'known') ? window.innerWidth : -window.innerWidth;
         cardEl.style.transition = 'transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease';
-        cardEl.style.transform = `translate(${throwX}px, ${endY}px) rotate(${(endX||500) * 0.1}deg)`;
+        const flip = cardEl.classList.contains('is-flipped') ? ' rotateY(180deg)' : '';
+        cardEl.style.transform = `translate(${throwX}px, ${endY}px) rotate(${(endX||500) * 0.1}deg)${flip}`;
         cardEl.style.opacity = '0';
     }
 
@@ -827,7 +832,7 @@ function undoSwipe() {
         word.status = last.prevStatus;
         saveData();
         updateCounters();
-        currentCards.unshift(word);
+        currentCards = [word, ...currentCards.filter(w => w.id !== word.id)];
         buildCardStack();
     }
 }
@@ -1132,7 +1137,7 @@ async function autoTranslate(enText) {
 // ------------------------------------------------------------
 
 const GARBAGE_WORDS = [
-    "description", "page", "title", "content", "copyright", "all rights reserved"
+    "all rights reserved"
 ];
 
 function cleanText(text) {
@@ -1275,7 +1280,7 @@ async function saveGroup() {
         let tempCards = []; 
         
         for (let line of lines) {
-            line = line.replace(/^[\d\.\)\-\*\•]+\s*/, '').trim();
+            line = line.replace(/^(?:\d+[.)](?!\d)\s*|[-*\u2022]+\s*)+/, '').trim(); // лише нумерація списку: "1. ", "2) ", "- "
             if (!line) continue;
             
             if (!/[a-zA-Z]/.test(line)) {
@@ -1288,7 +1293,12 @@ async function saveGroup() {
                 continue; 
             }
 
-            let extracted = extractCardsFromLine(line);
+            // Проста пара "англійською - українською" (також "3D printer - 3D принтер"): ділимо по тире
+            const pair = line.match(/^([^а-яіїєґ]*?[a-z][^а-яіїєґ]*?)\s+[-—–]\s+([^а-яіїєґ]*[а-яіїєґ][^a-z]*)$/i);
+            const isSimplePair = pair && !/\s[-—–]\s/.test(pair[2]);
+            let extracted = isSimplePair
+                ? [{ en: [pair[1]], ua: [pair[2]] }]
+                : extractCardsFromLine(line);
             let finalCards = [];
             
             for (let c of extracted) {
@@ -1434,12 +1444,29 @@ function toggleTheme(forceLight = false) {
     updateSystemTheme();
 }
 
+let currentUtterance = null;
+let speechReady = false;
 function speakText(text, event) {
     if(event) event.stopPropagation();
+    if (currentUtterance) window.speechSynthesis.cancel(); // зупиняємо попереднє слово, щоб не було черги
+
+    // Перше озвучення на iPhone тріщить, тому спершу "розігріваємо" звук беззвучною фразою
+    if (!speechReady) {
+        const warmUp = new SpeechSynthesisUtterance('a');
+        warmUp.lang = 'en-US';
+        warmUp.volume = 0;
+        window.speechSynthesis.speak(warmUp);
+        speechReady = true;
+    }
+
     const msg = new SpeechSynthesisUtterance(text);
     msg.lang = 'en-US';
+    msg.onend = msg.onerror = () => { if (currentUtterance === msg) currentUtterance = null; };
+    currentUtterance = msg;
     window.speechSynthesis.speak(msg);
 }
+// Після згортання додатка iPhone вимикає звук, тож наступного разу розігріваємо знову
+document.addEventListener('visibilitychange', () => { if (document.hidden) speechReady = false; });
 
 // Custom Confirm Modal Logic
 let confirmCallback = null;
