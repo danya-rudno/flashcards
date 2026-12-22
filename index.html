@@ -201,8 +201,19 @@
         .card-stack { position: relative; width: 320px; height: 420px; }
         .words-view { display: none; position: absolute; inset: 0; width: 100%; height: 100%; flex-direction: column; background: var(--bg-color); text-align: left; }
         .words-view.active { display: flex; }
-        .words-view-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
-        .words-view-header h2 { margin: 0; font-size: 20px; }
+        .words-view-title, header .words-view-back { display: none; }
+        .words-view-title { flex: 1; min-width: 0; margin: 0 12px; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        body.words-view-active .words-view-title { display: block; }
+        body.words-view-active header .words-view-back { display: flex; flex: 0 0 auto; }
+        /* Панель "вчити частинами" над списком слів */
+        .split-panel { flex: 0 0 auto; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+        .split-panel:empty { display: none; }
+        .split-info { margin-bottom: 8px; color: var(--muted-text); font-size: 13px; }
+        .split-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+        .split-row::-webkit-scrollbar { display: none; }
+        .split-row + .split-row { margin-top: 8px; }
+        .split-btn { flex: 1 0 auto; min-height: 38px; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--item-bg); color: var(--text-color); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+        .split-btn.is-active { background: var(--primary); border-color: var(--primary); color: white; }
         .words-view-back { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--item-bg); color: var(--text-color); cursor: pointer; font-size: 14px; transition: background 0.2s ease, border-color 0.2s ease; }
         .words-view-back:hover { background: var(--item-hover-bg); border-color: var(--primary); }
         .words-view-list { overflow-y: auto; padding: 8px 20px 24px; }
@@ -244,7 +255,7 @@
         body.words-view-active .tabs, body.words-view-active .direction-btn, body.words-view-active .controls { display: none; }
         body.words-view-active .main-container { align-items: stretch; }
         body.words-view-active .card-stack { display: none; }
-        @media (max-width: 420px) { .words-view-header { padding: 14px 16px; } .words-view-list { padding-left: 16px; padding-right: 16px; } .view-word-row { gap: 10px; font-size: 14px; } }
+        @media (max-width: 420px) { .split-panel { padding: 12px 16px; } .words-view-list { padding-left: 16px; padding-right: 16px; } .view-word-row { gap: 10px; font-size: 14px; } }
         
         .card {
             position: absolute; width: 100%; height: 100%; border-radius: 20px; cursor: grab;
@@ -350,7 +361,10 @@
         .btn-save:active { transform: translateY(0); }
         
         .word-edit-item { display: flex; justify-content: space-between; padding: 12px 10px; border-bottom: 1px solid var(--border); align-items: center; transition: background-color 0.2s ease; border-radius: 6px; }
-        .word-edit-item:hover { background: rgba(255,255,255,0.05); }
+        /* Лише для миші: на телефоні підсвічування "прилипало" до наступного слова після видалення */
+        @media (hover: hover) and (pointer: fine) {
+            .word-edit-item:hover { background: rgba(255,255,255,0.05); }
+        }
         .word-edit-item.is-hidden { opacity: 0.48; }
         .word-edit-item.is-hidden > span { color: var(--muted-text); }
         .word-edit-actions .btn-toggle-hidden { color: var(--muted-text); }
@@ -372,7 +386,6 @@
             .word-edit-actions button:focus-visible {
                 transform: none;
                 opacity: 0.8;
-                color: var(--muted-text);
                 outline: none;
                 box-shadow: none;
             }
@@ -429,18 +442,17 @@
                 <path d="M20 17H5l4 4"></path><path d="M5 17l4-4"></path>
             </svg>
         </button>
+        <h2 class="words-view-title" id="words-view-title">Слова групи</h2>
+        <button class="words-view-back" onclick="closeWordsView()" aria-label="Повернутися до карток">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m12 19-7-7 7-7"></path></svg>
+            До карток
+        </button>
     </header>
 
     <div class="main-container">
         <div class="card-stack" id="card-stack"></div>
         <section class="words-view" id="words-view" aria-label="Слова групи">
-            <div class="words-view-header">
-                <h2 id="words-view-title">Слова групи</h2>
-                <button class="words-view-back" onclick="closeWordsView()" aria-label="Повернутися до карток">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m12 19-7-7 7-7"></path></svg>
-                    До карток
-                </button>
-            </div>
+            <div class="split-panel" id="split-panel"></div>
             <div class="words-view-list" id="words-view-list"></div>
         </section>
     </div>
@@ -884,11 +896,83 @@ function renderSidebar() {
     });
 }
 
+// ---- Вчити частинами: показуємо одну частину групи, решту слів приховуємо ----
+const SPLIT_MODES = [
+    { id: 'half', label: 'Половина', size: total => Math.ceil(total / 2) },
+    { id: 'third', label: 'Третина', size: total => Math.ceil(total / 3) },
+    { id: 'ten', label: 'По 10', size: () => 10 },
+    { id: 'twenty', label: 'По 20', size: () => 20 }
+];
+
+function renderSplitPanel(group) {
+    const panel = document.getElementById('split-panel');
+    panel.innerHTML = '';
+    const total = group.words.length;
+    if (total < 2) return;
+
+    const visibleCount = group.words.filter(w => !w.hidden).length;
+    const info = document.createElement('div');
+    info.className = 'split-info';
+    info.textContent = `Зараз вчу: ${visibleCount} з ${total}`;
+    panel.appendChild(info);
+
+    const addButton = (row, label, isActive, onClick) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'split-btn' + (isActive ? ' is-active' : '');
+        button.setAttribute('aria-pressed', String(isActive));
+        button.textContent = label;
+        button.addEventListener('click', onClick);
+        row.appendChild(button);
+    };
+
+    // Перший рядок: на які частини ділити
+    const modes = SPLIT_MODES.filter(m => m.size(total) < total);
+    const mode = visibleCount < total ? modes.find(m => m.id === group.splitMode) : null;
+    const modeRow = document.createElement('div');
+    modeRow.className = 'split-row';
+    addButton(modeRow, 'Усі', visibleCount === total, () => applySplit(group.id, null, 0));
+    modes.forEach(m => addButton(modeRow, m.label, m === mode, () => applySplit(group.id, m.id, 0)));
+    panel.appendChild(modeRow);
+    if (!mode) return;
+
+    // Другий рядок: яку саме частину показати
+    const size = mode.size(total);
+    const partRow = document.createElement('div');
+    partRow.className = 'split-row';
+    for (let start = 0; start < total; start += size) {
+        const end = Math.min(start + size, total);
+        const isActive = group.words.every((w, i) => !w.hidden === (i >= start && i < end));
+        const label = end - start === 1 ? `${end}` : `${start + 1}–${end}`;
+        addButton(partRow, label, isActive, () => applySplit(group.id, mode.id, start));
+    }
+    panel.appendChild(partRow);
+    const active = partRow.querySelector('.is-active');
+    if (active) partRow.scrollLeft = active.offsetLeft - partRow.offsetLeft - 40;
+}
+
+function applySplit(groupId, modeId, start) {
+    const group = groups.find(g => g.id === groupId);
+    if (!group) return;
+    const mode = SPLIT_MODES.find(m => m.id === modeId);
+    const end = mode ? start + mode.size(group.words.length) : group.words.length;
+
+    group.splitMode = modeId;
+    group.words.forEach((w, i) => { w.hidden = i < start || i >= end; });
+    saveData();
+
+    if (activeGroupId === groupId) setTab(activeTab);
+    renderWordsView(groupId);
+    document.getElementById('words-view-list').scrollTop = 0;
+}
+
 function renderWordsView(groupId) {
     const group = groups.find(g => g.id === groupId);
     if (!group) return;
 
     document.getElementById('words-view-title').textContent = group.name;
+    document.getElementById('words-view').dataset.groupId = groupId;
+    renderSplitPanel(group);
     const list = document.getElementById('words-view-list');
     list.innerHTML = '';
 
@@ -951,12 +1035,12 @@ function renderWordsView(groupId) {
 function showWordsView(groupId, event) {
     if (event) event.stopPropagation();
     if (!groups.find(g => g.id === groupId)) return;
-    renderWordsView(groupId);
 
     document.getElementById('sidebar').classList.remove('open');
     document.getElementById('overlay').classList.remove('show');
     document.getElementById('words-view').classList.add('active');
     document.body.classList.add('words-view-active');
+    renderWordsView(groupId);
 }
 function closeWordsView() {
     document.getElementById('words-view').classList.remove('active');
@@ -1012,8 +1096,8 @@ function renderEditWordList(groupId) {
                     <input type="text" id="edit-en-${w.id}" value="${w.en.replace(/"/g, '&quot;')}" placeholder="English">
                     <input type="text" id="edit-ua-${w.id}" value="${w.ua.replace(/"/g, '&quot;')}" placeholder="Українська">
                     <div class="single-word-actions">
-                        <button class="btn-save" style="margin-bottom:0; flex:1;" onclick="saveSingleWord('${group.id}', '${w.id}')">Зберегти</button>
                         <button class="btn-confirm no" onclick="cancelEditWord('${group.id}')">Скасувати</button>
+                        <button class="btn-save" style="margin-bottom:0; flex:1;" onclick="saveSingleWord('${group.id}', '${w.id}')">Зберегти</button>
                     </div>
                 </div>
             `;
@@ -1366,6 +1450,7 @@ async function saveGroup() {
     closeModal();
     
     if(activeTab !== 'all') {
+        renderSidebar();
         setTab('all');
     } else {
         const group = groups.find(g => g.id === activeGroupId);
@@ -1393,11 +1478,14 @@ function deleteWord(groupId, wordId) {
     if(!group) return;
     group.words = group.words.filter(w => w.id !== wordId);
     saveData(); updateCounters(); 
+    renderSidebar(); // оновлюємо кількість слів у бічній панелі
     if (editingWordId === wordId) editingWordId = null;
     renderEditWordList(groupId);
     
     currentCards = currentCards.filter(w => w.id !== wordId);
     if(activeGroupId === groupId) buildCardStack();
+    const wordsView = document.getElementById('words-view');
+    if (wordsView.classList.contains('active') && wordsView.dataset.groupId === groupId) renderWordsView(groupId);
 }
 
 function resetCurrentGroup() {

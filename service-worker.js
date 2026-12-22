@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "flashcards-v23";
+const CACHE_NAME = "flashcards-v24";
 
 const APP_FILES = [
   "./",
